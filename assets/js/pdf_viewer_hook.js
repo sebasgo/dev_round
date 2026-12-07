@@ -6,11 +6,13 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = '/assets/js/pdf.worker.min.js';
 const PDFViewer = {
   mounted() {
     const pdfUrl = this.el.dataset.pdfUrl;
-    const pdfPageNumber = parseInt(this.el.dataset.pdfPageNumber);
+    const pdfPageNumber = parseInt(this.el.dataset.pdfPageNumber) || 1;
     const controls = this.el.dataset.controls !== undefined;
     const fullScreenWrapperId = this.el.dataset.fullscreenWrapperId;
 
     this.currentPage = pdfPageNumber;
+    // Page this viewer turned to locally, but the server has not echoed yet
+    this.unconfirmedPage = null;
     this.fullScreenWrapperId = fullScreenWrapperId;
     this.pageCount = 0;
     this.pdfDoc = null;
@@ -25,9 +27,59 @@ const PDFViewer = {
     this.setupResizeHandler();
 
     this.handleEvent("pdf_viewer_page_turn", (payload) => {
-      this.currentPage = payload.pageNumber;
-      this.goToPage(this.currentPage);
+      this.setPage(payload.pageNumber);
     })
+  },
+
+  // The page number rendered by the server is the shared source of truth.
+  // Whenever it changes, follow it, so this viewer cannot drift from the
+  // other views of the same presentation.
+  updated() {
+    const pageNumber = parseInt(this.el.dataset.pdfPageNumber);
+
+    if (Number.isNaN(pageNumber)) {
+      return;
+    }
+
+    if (pageNumber === this.currentPage) {
+      this.unconfirmedPage = null;
+      return;
+    }
+
+    // A turn from this viewer is still in flight. The server has not seen it
+    // yet, so do not rewind to the page it rendered before processing it.
+    if (this.unconfirmedPage !== null) {
+      return;
+    }
+
+    this.setPage(pageNumber);
+  },
+
+  // After a reconnect the server state wins: adopt the page it rendered and
+  // redraw, instead of leaving whatever this tab had before the disconnect.
+  reconnected() {
+    const pageNumber = parseInt(this.el.dataset.pdfPageNumber);
+
+    if (!Number.isNaN(pageNumber)) {
+      this.currentPage = pageNumber;
+    }
+
+    this.unconfirmedPage = null;
+
+    if (this.pdfDoc) {
+      this.goToPage(this.currentPage);
+    }
+  },
+
+  // Single entry point for "show this page", so currentPage, the canvas and
+  // the page counter cannot disagree.
+  setPage(pageNum) {
+    this.currentPage = pageNum;
+    this.unconfirmedPage = null;
+
+    if (this.pdfDoc) {
+      this.goToPage(pageNum);
+    }
   },
 
   loadPDF(url) {
@@ -112,6 +164,12 @@ const PDFViewer = {
       currentPageEl.textContent = pageNum;
     }
 
+    // Restore the total after a re-render reset it
+    const totalPagesEl = document.getElementById('total-pages');
+    if (totalPagesEl && this.pageCount) {
+      totalPagesEl.textContent = this.pageCount;
+    }
+
     // Pre-render adjacent pages
     if (pageNum < this.pageCount) {
       this.renderPage(pageNum + 1);
@@ -126,7 +184,7 @@ const PDFViewer = {
     if (this.pdfDoc && this.currentPage < this.pdfDoc.numPages) {
       this.currentPage++;
       this.goToPage(this.currentPage);
-      this.pushEventTo(this.el, 'pdf_page_turn', { slides_page_number: this.currentPage })
+      this.turnTo(this.currentPage);
     }
   },
 
@@ -134,8 +192,13 @@ const PDFViewer = {
     if (this.pdfDoc && this.currentPage > 1) {
       this.currentPage--;
       this.goToPage(this.currentPage);
-      this.pushEventTo(this.el, 'pdf_page_turn', { slides_page_number: this.currentPage })
+      this.turnTo(this.currentPage);
     }
+  },
+
+  turnTo(pageNum) {
+    this.unconfirmedPage = pageNum;
+    this.pushEventTo(this.el, 'pdf_page_turn', { slides_page_number: pageNum })
   },
 
   setupControls() {

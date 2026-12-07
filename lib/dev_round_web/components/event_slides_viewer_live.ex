@@ -17,11 +17,19 @@ defmodule DevRoundWeb.EventSlidesViewerLive do
           </div>
         <% else %>
           <%= if @pdf_url do %>
+            <%!--
+              The canvas and the loading placeholder are owned by the PDFViewer hook.
+              Ignoring LiveView updates here keeps a reconnect or a re-render from
+              re-inserting the placeholder and clearing the rendered canvas. The
+              data-* attributes (including the current page) are still synced.
+            --%>
             <div
               id="pdf-viewer"
               phx-hook="PDFViewer"
+              phx-target={@myself}
+              phx-update="ignore"
               data-pdf-url={@pdf_url}
-              data-pdf-page-number={@pdf_initial_page_number}
+              data-pdf-page-number={@pdf_page_number}
               data-controls={@controls}
               data-fullscreen-wrapper-id={@fullscreen_wrapper_id}
               class="aspect-[16/9]"
@@ -62,7 +70,7 @@ defmodule DevRoundWeb.EventSlidesViewerLive do
           </div>
           <div :if={@pdf_url && !@pdf_error} class="flex items-center space-x-4">
             <span class="text-sm">
-              Page <span id="current-page">{@pdf_initial_page_number}</span>
+              Page <span id="current-page">{@pdf_page_number}</span>
               of <span id="total-pages">-</span>
             </span>
           </div>
@@ -101,11 +109,14 @@ defmodule DevRoundWeb.EventSlidesViewerLive do
       when is_integer(page_number) do
     %{event: event, pdf_url: url} = socket.assigns
 
-    {:ok, _} =
-      Events.update_event_slides_page_number(event, attrs)
+    {:ok, event} = Events.update_event_slides_page_number(event, attrs)
 
     broadcast_page_turn(url, page_number)
-    {:noreply, socket}
+
+    {:noreply,
+     socket
+     |> assign(:event, event)
+     |> assign(:pdf_page_number, page_number)}
   end
 
   defmacro __using__(:relay_page_turn_events) do
@@ -115,7 +126,13 @@ defmodule DevRoundWeb.EventSlidesViewerLive do
             socket
           )
           when url == socket.assigns.pdf_url do
-        {:noreply, push_event(socket, "pdf_viewer_page_turn", %{pageNumber: page_number})}
+        # Keep the page number in sync for the whole LiveView, so that a
+        # re-render (toast, admin update, reconnect, ...) never sends a stale
+        # page to the viewer.
+        {:noreply,
+         socket
+         |> assign(:event, %{socket.assigns.event | slides_page_number: page_number})
+         |> push_event("pdf_viewer_page_turn", %{pageNumber: page_number})}
       end
 
       defp subscribe_to_page_turn_topic() do
@@ -136,12 +153,14 @@ defmodule DevRoundWeb.EventSlidesViewerLive do
 
     socket
     |> assign(:pdf_url, DevRoundWeb.Urls.event_slides_url(event))
-    |> assign(:pdf_initial_page_number, event.slides_page_number)
+    |> assign(:pdf_page_number, event.slides_page_number)
     |> assign_new(:pdf_error, fn -> nil end)
   end
 
   defp broadcast_page_turn(url, page_number) do
-    DevRoundWeb.Endpoint.broadcast_from(self(), "event_slides", "page_turn", %{
+    # Includes this LiveView: the sender learns the persisted page from the
+    # server as well, instead of only trusting its own client state.
+    DevRoundWeb.Endpoint.broadcast("event_slides", "page_turn", %{
       url: url,
       page_number: page_number
     })

@@ -126,4 +126,55 @@ defmodule DevRoundWeb.HostingLectureLive.ShowTest do
       assert render(view) =~ "has stopped the lecture presentation."
     end
   end
+
+  describe "page turns" do
+    test "persists the page turned by the host and renders it again", %{
+      conn: conn,
+      event: event
+    } do
+      event = put_slides(event)
+
+      {:ok, view, _html} = live(conn, ~p"/events/#{event}/hosting/lecture")
+
+      view
+      |> element("#pdf-viewer")
+      |> render_hook("pdf_page_turn", %{"slides_page_number" => 2})
+
+      assert DevRound.Repo.get!(DevRound.Events.Event, event.id).slides_page_number == 2
+      assert has_element?(view, ~s(#pdf-viewer[data-pdf-page-number="2"]))
+      assert has_element?(view, "#current-page", "2")
+    end
+
+    test "live viewer follows the page turned by the host", %{event: event, host: host} do
+      event = put_slides(event, %{live: true})
+
+      {:ok, host_view, _html} = live(conn_for(host), ~p"/events/#{event}/hosting/lecture")
+      {:ok, viewer, _html} = live(conn_for(user_fixture()), ~p"/events/#{event}/live")
+
+      host_view
+      |> element("#pdf-viewer")
+      |> render_hook("pdf_page_turn", %{"slides_page_number" => 3})
+
+      assert_push_event(viewer, "pdf_viewer_page_turn", %{pageNumber: 3})
+      assert has_element?(viewer, ~s(#pdf-viewer[data-pdf-page-number="3"]))
+    end
+
+    test "a viewer opened later starts at the persisted page", %{event: event} do
+      event = put_slides(event, %{live: true, slides_page_number: 4})
+
+      {:ok, viewer, _html} = live(conn_for(user_fixture()), ~p"/events/#{event}/live")
+
+      assert has_element?(viewer, ~s(#pdf-viewer[data-pdf-page-number="4"]))
+    end
+  end
+
+  defp conn_for(user), do: log_in_user(build_conn(), user)
+
+  defp put_slides(event, attrs \\ %{}) do
+    event
+    |> Ecto.Changeset.change(
+      Map.merge(%{slides_filename: "slides.pdf", slides_page_number: 1}, attrs)
+    )
+    |> DevRound.Repo.update!()
+  end
 end
