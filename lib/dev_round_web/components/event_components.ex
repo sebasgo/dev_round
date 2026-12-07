@@ -83,20 +83,18 @@ defmodule DevRoundWeb.EventComponents do
     ~H"""
     <div class={["card bg-base-300", @class]}>
       <div class="card-body p-2 gap-2">
-        <h2 class="card-title grid gap-2">
-          <span class="flex items-start flex-col gap-1 grow">
-            <span class="text-lg font-mono font-semibold text-base-content flex items-center gap-2">
-              {@team.name}
-              <DevRoundWeb.CoreComponents.icon
-                :if={@team.is_remote}
-                name="hero-globe-alt"
-                class="w-6 h-6"
-              />
-            </span>
+        <h2 class="card-title grid grid-cols-1 min-w-0 gap-2">
+          <span class="text-lg font-mono font-semibold text-base-content flex items-center gap-2 min-w-0">
+            <span class="block truncate min-w-0" title={@team.name}>{@team.name}</span>
+            <DevRoundWeb.CoreComponents.icon
+              :if={@team.is_remote}
+              name="hero-globe-alt"
+              class="w-6 h-6 shrink-0"
+            />
           </span>
           <DevRoundWeb.CoreComponents.lang_badge :if={@multiple_langs} lang={@team.lang} />
         </h2>
-        <div class="grid gap-0.5 bg-neutral-content border-neutral-content rounded-3xl">
+        <div class="grid grid-cols-1 gap-0.5 bg-neutral-content border-neutral-content rounded-3xl">
           <%= for item <- Enum.intersperse(@team.members, :divider) do %>
             <%= case item do %>
               <% :divider -> %>
@@ -111,7 +109,7 @@ defmodule DevRoundWeb.EventComponents do
                   data-is-remote={to_string(member.is_remote)}
                   draggable={@allow_adjustments && "true"}
                   class={[
-                    "team-member-item relative transition-all duration-150",
+                    "team-member-item relative min-w-0 transition-all duration-150",
                     @allow_adjustments && "team-member-draggable"
                   ]}
                 >
@@ -122,7 +120,7 @@ defmodule DevRoundWeb.EventComponents do
                       (@show_member_experience_level && member.experience_level) || nil
                     }
                   >
-                    <p :if={@show_member_langs and @multiple_langs} class="text-sm">
+                    <p :if={@show_member_langs and @multiple_langs} class="text-sm truncate">
                       {Enum.map(member.langs, fn lang -> lang.name end)
                       |> Enum.intersperse(", ")}
                     </p>

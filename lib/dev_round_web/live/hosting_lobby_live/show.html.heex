@@ -79,7 +79,7 @@
                     remote={attendee.is_remote}
                     experience_level={attendee.experience_level}
                   >
-                    <p :if={@multiple_langs} class="text-sm">
+                    <p :if={@multiple_langs} class="text-sm truncate">
                       {Enum.map(attendee.langs, fn lang -> lang.name end)
                       |> Enum.intersperse(", ")}
                     </p>

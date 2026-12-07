@@ -171,7 +171,7 @@
               user={attendee.user}
               remote={attendee.is_remote}
             >
-              <p :if={@multiple_langs} class="text-sm">
+              <p :if={@multiple_langs} class="text-sm truncate">
                 {Enum.map(attendee.langs, fn lang -> lang.name end) |> Enum.intersperse(", ")}
               </p>
             </DevRoundWeb.AvatarComponents.user_badge>

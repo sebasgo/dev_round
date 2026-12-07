@@ -37,8 +37,11 @@ defmodule DevRoundWeb.AvatarComponents do
       )
 
     ~H"""
-    <div class={["flex items-center font-normal font-sans text-base whitespace-nowrap", @class]}>
-      <div class="relative w-10 h-10">
+    <div class={[
+      "flex items-center font-normal font-sans text-base whitespace-nowrap min-w-0",
+      @class
+    ]}>
+      <div class="relative w-10 h-10 shrink-0">
         <.user_avatar user={@user} class={@avatar_class} />
         <%= if @remote do %>
           <div class="absolute top-0 right-0 w-4 h-4 bg-white rounded-full flex">
@@ -51,8 +54,8 @@ defmodule DevRoundWeb.AvatarComponents do
           </div>
         <% end %>
       </div>
-      <div class="ml-2 mr-4">
-        {@user.full_name}
+      <div class="ml-2 mr-4 min-w-0 overflow-hidden">
+        <span class="block truncate" title={@user.full_name}>{@user.full_name}</span>
         {render_slot(@inner_block)}
       </div>
     </div>
