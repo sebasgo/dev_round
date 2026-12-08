@@ -162,7 +162,10 @@ defmodule DevRoundWeb.EventComponents do
               Begin & End
             </div>
             <div class="text-lg font-mono">
-              {DevRound.Formats.format_datetime_range_compact(@session.begin, @session.end)}
+              {DevRound.Formats.format_datetime_range_compact(
+                @session.begin |> DateTime.shift_zone!(DevRound.Formats.time_zone()),
+                @session.end |> DateTime.shift_zone!(DevRound.Formats.time_zone())
+              )}
             </div>
           </div>
 

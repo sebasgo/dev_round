@@ -5,6 +5,7 @@ defmodule DevRoundWeb.UserEventsLiveTest do
   import DevRound.EventsFixtures
   import DevRound.AccountsFixtures
   alias DevRound.Events
+  alias DevRound.Formats
 
   setup %{conn: conn} do
     user = user_fixture()
@@ -168,6 +169,56 @@ defmodule DevRoundWeb.UserEventsLiveTest do
       {:ok, _view, html} = live(conn, ~p"/user/events")
 
       assert html =~ "The Dream Team"
+    end
+
+    test "renders session times in the configured local time zone", %{conn: conn, user: user} do
+      tz = Application.get_env(:dev_round, :time_zone)
+      {:ok, now} = DateTime.now(tz)
+
+      # Archived event, so its session cards are expandable on the page
+      day = now |> DateTime.to_naive() |> NaiveDateTime.add(-10, :day)
+      begin_local = %{day | hour: 9, minute: 0, second: 0}
+      session_begin_local = %{day | hour: 10, minute: 15, second: 0}
+      session_end_local = %{day | hour: 11, minute: 45, second: 0}
+
+      event =
+        event_fixture(%{
+          title: "Local Time Event",
+          begin_local: begin_local,
+          end_local: %{day | hour: 12, minute: 0, second: 0},
+          registration_deadline_local: NaiveDateTime.add(begin_local, -1, :day),
+          sessions: [
+            %{
+              title: "Local Time Session",
+              begin_local: session_begin_local,
+              end_local: session_end_local
+            }
+          ]
+        })
+
+      Events.create_event_attendee(
+        event,
+        user,
+        %{"lang_ids" => [Enum.at(event.langs, 0).id]},
+        :host
+      )
+
+      session = hd(event.sessions)
+
+      expected =
+        Formats.format_datetime_range_compact(
+          DateTime.from_naive!(session.begin_local, tz),
+          DateTime.from_naive!(session.end_local, tz)
+        )
+
+      utc_rendering = Formats.format_datetime_range_compact(session.begin, session.end)
+
+      refute expected == utc_rendering
+
+      {:ok, view, _html} = live(conn, ~p"/user/events?expanded=#{event.id}")
+
+      assert has_element?(view, "div", expected)
+      refute render(view) =~ utc_rendering
     end
 
     test "expands multiple archived events", %{conn: conn, user: user} do

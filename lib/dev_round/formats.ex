@@ -13,20 +13,54 @@ defmodule DevRound.Formats do
   - Times: "hh:mm" format (24-hour clock, e.g., "16:12")
   - Datetimes: "dd.mm.yyyy hh:mm" format (e.g., "14.03.2025 16:12")
 
+  ## These Functions Never Convert Time Zones
+
+  The formatting functions print the calendar fields of the value they receive.
+  A `DateTime` in UTC is printed with its UTC wall time, even though the
+  application displays local time. No function in this module shifts a value
+  into another time zone.
+
+  Dates and times entered by users are stored twice:
+
+    * as UTC instants in the `utc_datetime` fields (`begin`, `end`,
+      `registration_deadline`, `inserted_at`, ...)
+    * as local wall times in the `naive_datetime` fields (`begin_local`,
+      `end_local`, `registration_deadline_local`)
+
+  Only local wall times belong on screen. Every caller must therefore either
+  pass a `*_local` field or shift the UTC value explicitly:
+
+      event.begin |> DateTime.shift_zone!(DevRound.Formats.time_zone())
+
+  `time_zone/0` returns the configured display time zone (see the
+  `:dev_round, :time_zone` application environment).
+
+  The one intentional exception is the iCalendar payload in
+  `DevRoundWeb.UserMail`, whose `DTSTART`/`DTEND` properties RFC 5545 requires
+  to be in UTC.
+
+  ## Comparing Dates and Times
+
+  `DateTime.compare/2` and friends compare instants, so comparing a value in one
+  zone with a value in another is safe. `Date.compare/2` only looks at the date
+  part: it ignores the time of day and performs no zone conversion, so it must
+  only be used with values that already represent the same wall-clock zone.
+  `DateTime.compare/2` raises when passed a `NaiveDateTime`.
+
   ## Avatar Placeholder
 
   For users without an avatar image, the module generates initials from the user's
   full name by taking the first letter of the first name and the first letter of the
   last name.
-
-  ## Time Zone Configuration
-
-  The time zone is retrieved from the application configuration and used for
-  converting between UTC and local times elsewhere in the application.
   """
 
   @doc """
   Formats a datetime into a human-readable string.
+
+  The value is printed exactly as given: this function does not convert time
+  zones. Pass a local wall time (see the module documentation), for example:
+
+      event.begin |> DateTime.shift_zone!(DevRound.Formats.time_zone())
 
   ## Examples
 
@@ -48,6 +82,8 @@ defmodule DevRound.Formats do
   @doc """
   Formats a date into a human-readable string.
 
+  The date is printed exactly as given; no time zone conversion happens here.
+
   ## Examples
 
       iex> format_date(~D[2025-03-14])
@@ -67,6 +103,8 @@ defmodule DevRound.Formats do
 
   @doc """
   Formats a time into a human-readable string.
+
+  The time is printed exactly as given; no time zone conversion happens here.
 
   ## Examples
 
@@ -92,10 +130,16 @@ defmodule DevRound.Formats do
   - Same day: Shows date once with time range (e.g., "14.03.2025 16:00 – 18:00")
   - Different days: Shows full datetime for both (e.g., "14.03.2025 16:00 – 15.03.2025 18:00")
 
+  Arguments are not converted: both values are printed as given, and the
+  same-day check compares their dates without considering time zones. Pass
+  local wall times (see the module documentation), otherwise the date shown is
+  the UTC date while the times are UTC times, which misplaces events around
+  midnight.
+
   ## Examples
 
       iex> format_datetime_range(~U[2025-03-14 16:00:00Z], ~U[2025-03-14 18:00:00Z])
-      "14.03.2025 16:00 – 14.03.2025 18:00"
+      "14.03.2025 16:00 – 18:00"
 
       iex> format_datetime_range(~U[2025-03-14 16:00:00Z], ~U[2025-03-15 18:00:00Z])
       "14.03.2025 16:00 – 15.03.2025 18:00"
@@ -145,6 +189,12 @@ defmodule DevRound.Formats do
   - Today and same day: Shows time range (e.g., "16:00 – 18:00")
   - Otherwise: Shows full datetime range (see `format_datetime_range/2`)
 
+  Both arguments must be `DateTime` structs already shifted to the display time
+  zone: they are not converted, and the "is it today?" check uses the zone
+  carried by `dt1`. Passing UTC values would both print UTC times and compare
+  against the UTC date, which is off by one day during the first hours of the
+  local day.
+
   ## Examples
 
       iex> format_datetime_range_compact(~U[2026-03-24 16:00:00Z], ~U[2026-03-24 18:00:00Z])
@@ -155,8 +205,8 @@ defmodule DevRound.Formats do
 
   ## Parameters
 
-  - `dt1`: The start datetime
-  - `dt2`: The end datetime
+  - `dt1`: The start datetime, in the display time zone
+  - `dt2`: The end datetime, in the display time zone
 
   ## Returns
 

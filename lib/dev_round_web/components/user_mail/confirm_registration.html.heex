@@ -9,7 +9,12 @@
 
   <dl>
     <dt>Date and time:</dt>
-    <dd>{DevRound.Formats.format_datetime_range(@event.begin, @event.end)}</dd>
+    <dd>
+      {DevRound.Formats.format_datetime_range(
+        @event.begin |> DateTime.shift_zone!(DevRound.Formats.time_zone()),
+        @event.end |> DateTime.shift_zone!(DevRound.Formats.time_zone())
+      )}
+    </dd>
     <dt>Location:</dt>
     <dd>{@event.location}</dd>
   </dl>

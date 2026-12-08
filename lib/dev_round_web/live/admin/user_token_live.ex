@@ -43,9 +43,15 @@ defmodule DevRoundWeb.Admin.UserTokenLive do
       inserted_at: %{
         module: Backpex.Fields.DateTime,
         label: "Creation Date",
-        format: &DevRound.Formats.format_datetime/1
+        format: &format_local_datetime/1
       }
     ]
+  end
+
+  defp format_local_datetime(%DateTime{} = datetime) do
+    datetime
+    |> DateTime.shift_zone!(DevRound.Formats.time_zone())
+    |> DevRound.Formats.format_datetime()
   end
 
   @impl Backpex.LiveResource
