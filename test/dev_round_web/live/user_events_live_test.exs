@@ -171,6 +171,97 @@ defmodule DevRoundWeb.UserEventsLiveTest do
       assert html =~ "The Dream Team"
     end
 
+    test "hides teams and shows not-assigned message when session not started although teams exist",
+         %{conn: conn, user: user} do
+      event = underway_event_with_attendee(user)
+      session = hd(event.sessions)
+
+      # Teams were already built before the session started.
+      create_team_with_member(session, Enum.at(event.langs, 0), user_fixture())
+
+      {:ok, view, _html} = live(conn, ~p"/user/events")
+
+      assert render(view) =~ "The teams for this session have not been assigned yet."
+      refute render(view) =~ "You did not take part in this session."
+    end
+
+    test "shows not-assigned message when session not started and no teams exist", %{
+      conn: conn,
+      user: user
+    } do
+      underway_event_with_attendee(user)
+
+      {:ok, view, _html} = live(conn, ~p"/user/events")
+
+      assert render(view) =~ "The teams for this session have not been assigned yet."
+      refute render(view) =~ "You did not take part in this session."
+    end
+
+    test "shows not-assigned message for never-started session of archived event", %{
+      conn: conn,
+      user: user
+    } do
+      event = archived_event_with_attendee(user)
+      session = hd(event.sessions)
+
+      # Teams were built, but the session never started and the event is already over.
+      create_team_with_member(session, Enum.at(event.langs, 0), user_fixture())
+
+      {:ok, view, _html} = live(conn, ~p"/user/events?expanded=#{event.id}")
+
+      assert render(view) =~ "The teams for this session have not been assigned yet."
+      refute render(view) =~ "You did not take part in this session."
+    end
+
+    test "shows did-not-take-part message when started session has no team for user", %{
+      conn: conn,
+      user: user
+    } do
+      event = underway_event_with_attendee(user)
+      session = hd(event.sessions)
+
+      create_team_with_member(session, Enum.at(event.langs, 0), user_fixture())
+
+      session
+      |> Ecto.Changeset.change(%{
+        teams_locked: true,
+        live: true,
+        actual_begin: DateTime.utc_now(:second)
+      })
+      |> DevRound.Repo.update!()
+
+      {:ok, view, _html} = live(conn, ~p"/user/events")
+
+      assert render(view) =~ "You did not take part in this session."
+      refute render(view) =~ "The teams for this session have not been assigned yet."
+    end
+
+    test "shows did-not-take-part message when session is over and user has no team", %{
+      conn: conn,
+      user: user
+    } do
+      event = underway_event_with_attendee(user)
+      session = hd(event.sessions)
+
+      create_team_with_member(session, Enum.at(event.langs, 0), user_fixture())
+
+      now = DateTime.utc_now(:second)
+
+      session
+      |> Ecto.Changeset.change(%{
+        teams_locked: true,
+        live: false,
+        actual_begin: now,
+        actual_end: now
+      })
+      |> DevRound.Repo.update!()
+
+      {:ok, view, _html} = live(conn, ~p"/user/events")
+
+      assert render(view) =~ "You did not take part in this session."
+      refute render(view) =~ "The teams for this session have not been assigned yet."
+    end
+
     test "renders session times in the configured local time zone", %{conn: conn, user: user} do
       tz = Application.get_env(:dev_round, :time_zone)
       {:ok, now} = DateTime.now(tz)
@@ -276,5 +367,75 @@ defmodule DevRoundWeb.UserEventsLiveTest do
       assert has_element?(view, "h2", "Archived Event 1 Session 1")
       assert has_element?(view, "h2", "Archived Event 2 Session 1")
     end
+  end
+
+  defp underway_event_with_attendee(user) do
+    {:ok, now} = DateTime.now(Application.get_env(:dev_round, :time_zone))
+    begin = NaiveDateTime.add(DateTime.to_naive(now), -1, :hour)
+
+    event =
+      event_fixture(%{
+        title: "Team Status Event #{System.unique_integer([:positive])}",
+        begin_local: begin,
+        end_local: NaiveDateTime.add(begin, 24, :hour),
+        registration_deadline_local: NaiveDateTime.add(begin, -1, :day)
+      })
+
+    insert_attendee!(event, user)
+    event
+  end
+
+  defp archived_event_with_attendee(user) do
+    {:ok, now} = DateTime.now(Application.get_env(:dev_round, :time_zone))
+    begin = NaiveDateTime.add(DateTime.to_naive(now), -10, :day)
+
+    event =
+      event_fixture(%{
+        title: "Archived Team Status Event #{System.unique_integer([:positive])}",
+        begin_local: begin,
+        end_local: NaiveDateTime.add(begin, 48, :hour),
+        registration_deadline_local: NaiveDateTime.add(begin, -1, :day)
+      })
+
+    insert_attendee!(event, user)
+    event
+  end
+
+  defp insert_attendee!(event, user) do
+    # Bypass the registration deadline check, the event is already underway or over.
+    %DevRound.Events.EventAttendee{}
+    |> Ecto.Changeset.change(%{
+      event_id: event.id,
+      user_id: user.id,
+      experience_level: 3,
+      is_remote: false
+    })
+    |> DevRound.Repo.insert!()
+  end
+
+  defp create_team_with_member(session, lang, member_user) do
+    unique = System.unique_integer([:positive])
+
+    {:ok, team} =
+      %DevRound.Hosting.Team{}
+      |> Ecto.Changeset.change(%{
+        name: "Other Team #{unique}",
+        slug: "other-team-#{unique}",
+        is_remote: false,
+        session_id: session.id,
+        lang_id: lang.id
+      })
+      |> DevRound.Repo.insert()
+
+    %DevRound.Hosting.TeamMember{}
+    |> Ecto.Changeset.change(%{
+      team_id: team.id,
+      user_id: member_user.id,
+      experience_level: 3,
+      is_remote: false
+    })
+    |> DevRound.Repo.insert!()
+
+    team
   end
 end

@@ -165,10 +165,13 @@ defmodule DevRoundWeb.UserEventsLive do
               />
             <% else %>
               <div class="flex items-center p-4 text-base-content/70 text-center text-sm italic">
+                <%!-- `teams_locked` is set when the session starts and stays set after it ends
+                (only a reset clears it). A session that never started never gets it, so teams
+                built in advance stay hidden and the message below stays "not assigned yet". --%>
                 <%= if session.teams_locked do %>
-                  The teams for this session have not been assigned yet.
-                <% else %>
                   You did not take part in this session.
+                <% else %>
+                  The teams for this session have not been assigned yet.
                 <% end %>
               </div>
             <% end %>
