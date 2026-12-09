@@ -45,7 +45,7 @@ defmodule DevRoundWeb.EventComponents do
               </h3>
 
               <div class="mt-3 prose max-w-none text-sm">
-                <.markdown markdown={event.teaser} />
+                <.markdown markdown={event.teaser} links={false} />
               </div>
 
               <div class="flex flex-col gap-2 mt-3">

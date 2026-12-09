@@ -113,4 +113,23 @@ defmodule DevRoundWeb.EventLive.IndexTest do
     assert html =~ archived_event.title
     refute html =~ unpublished_event.title
   end
+
+  test "renders teaser links as plain text", %{conn: conn, lang: lang} do
+    now = NaiveDateTime.truncate(NaiveDateTime.local_now(), :second)
+
+    event =
+      event_fixture(%{
+        title: "Teaser Link Event",
+        teaser: "Check [the schedule](https://example.com/schedule) before you come.",
+        put_langs: [lang],
+        begin_local: NaiveDateTime.shift(now, day: 4),
+        end_local: NaiveDateTime.shift(now, day: 4, hour: 2)
+      })
+
+    {:ok, _view, html} = live(conn, ~p"/events")
+
+    assert html =~ event.title
+    assert html =~ "the schedule"
+    refute html =~ ~s(href="https://example.com/schedule")
+  end
 end

@@ -658,11 +658,19 @@ defmodule DevRoundWeb.CoreComponents do
 
   @doc """
   Renders markdown to HTML.
+
+  Pass `links={false}` to unwrap links and keep only their text.
   """
   attr :markdown, :string, required: true
+  attr :links, :boolean, default: true
 
   def markdown(assigns) do
-    assigns = assign(assigns, :markdown_html, DevRound.Markdown.to_html(assigns.markdown))
+    assigns =
+      assign(
+        assigns,
+        :markdown_html,
+        DevRound.Markdown.to_html(assigns.markdown, links: assigns.links)
+      )
 
     ~H"""
     {@markdown_html}

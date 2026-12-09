@@ -167,6 +167,23 @@ defmodule DevRoundWeb.MarkdownTest do
       assert html =~ ~s(type="checkbox")
     end
 
+    test "can unwrap links while keeping their text and formatting" do
+      assigns = %{
+        input: """
+        Check [the **schedule**](https://example.com/schedule) or <https://elixir-lang.org>.
+        """
+      }
+
+      html =
+        rendered_to_string(~H"""
+        <.markdown markdown={@input} links={false} />
+        """)
+
+      refute html =~ "<a"
+      assert html =~ "the <strong>schedule</strong>"
+      assert html =~ "https://elixir-lang.org"
+    end
+
     test "does not render raw HTML tags when unsafe rendering is disabled" do
       assigns = %{
         input: """

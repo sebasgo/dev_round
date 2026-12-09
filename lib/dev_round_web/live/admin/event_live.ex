@@ -265,7 +265,7 @@ defmodule DevRoundWeb.Admin.EventLive do
       teaser: %{
         module: DevRoundWeb.Admin.Fields.MarkdownEditor,
         label: "Teaser",
-        help_text: "Displayed in event listings. Markdown is supported.",
+        help_text: "Displayed in event listings. Any link in the markdown is removed.",
         rows: 5,
         panel: :content,
         except: [:index]
@@ -273,7 +273,6 @@ defmodule DevRoundWeb.Admin.EventLive do
       body: %{
         module: DevRoundWeb.Admin.Fields.MarkdownEditor,
         label: "Body",
-        help_text: "Markdown is supported.",
         rows: 15,
         panel: :content,
         except: [:index]

@@ -23,15 +23,45 @@ defmodule DevRound.Markdown do
   Renders a markdown string to safe HTML.
 
   `nil` is treated as an empty string.
+
+  ## Options
+
+    * `:links` - when `false`, link tags are unwrapped and only their rendered
+      text is kept. Defaults to `true`.
   """
-  @spec to_html(String.t() | nil) :: Phoenix.HTML.safe()
-  def to_html(markdown) do
+  @spec to_html(String.t() | nil, keyword()) :: Phoenix.HTML.safe()
+  def to_html(markdown, opts \\ []) do
     markdown
     |> to_string_safe()
     |> String.trim()
-    |> MDEx.to_html!(extension: @extensions)
+    |> render_html(opts)
     |> Phoenix.HTML.raw()
   end
+
+  defp render_html(markdown, opts) do
+    if Keyword.get(opts, :links, true) do
+      MDEx.to_html!(markdown, extension: @extensions)
+    else
+      markdown
+      |> MDEx.parse_document!(extension: @extensions)
+      |> unwrap_links()
+      |> MDEx.to_html!()
+    end
+  end
+
+  defp unwrap_links(%MDEx.Document{nodes: nodes} = document) do
+    %{document | nodes: Enum.flat_map(nodes, &unwrap_link_node/1)}
+  end
+
+  defp unwrap_link_node(%MDEx.Link{nodes: children}) do
+    Enum.flat_map(children, &unwrap_link_node/1)
+  end
+
+  defp unwrap_link_node(%{nodes: nodes} = node) when is_list(nodes) do
+    [%{node | nodes: Enum.flat_map(nodes, &unwrap_link_node/1)}]
+  end
+
+  defp unwrap_link_node(node), do: [node]
 
   defp to_string_safe(nil), do: ""
   defp to_string_safe(markdown), do: markdown
